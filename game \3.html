@@ -1,0 +1,1066 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pious & Jarvis - Ultimate Space Shooter</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#02030b;color:#fff;
+ font-family:Arial,sans-serif;overflow:hidden;
+}
+canvas{display:block;width:100vw;height:100vh}
+#top{
+ position:fixed;top:10px;left:10px;right:10px;
+ display:flex;justify-content:space-between;
+ align-items:center;gap:8px;z-index:5;
+ flex-wrap:wrap;pointer-events:none;
+}
+.panel{
+ background:#07152add;border:1px solid #00dfff;
+ border-radius:12px;padding:9px 13px;
+ box-shadow:0 0 15px #00cfff55;
+ font-size:13px;pointer-events:auto;
+}
+button{
+ border:1px solid #00eaff;border-radius:10px;
+ padding:10px 13px;color:white;
+ background:#09243b;font-weight:bold;
+ cursor:pointer;
+}
+button:active{transform:scale(.96)}
+#autoButton{background:linear-gradient(90deg,#6c22ff,#00bfff)}
+#voiceButton{background:#15354d}
+#commentary{
+ position:fixed;bottom:90px;left:50%;
+ transform:translateX(-50%);
+ width:min(90%,600px);text-align:center;
+ color:#9df8ff;font-weight:bold;
+ text-shadow:0 0 12px #00eaff;
+ background:#03101dcc;border:1px solid #00dfff;
+ padding:12px;border-radius:14px;
+ z-index:5;min-height:42px;
+}
+#controls{
+ position:fixed;bottom:15px;left:0;right:0;
+ display:flex;justify-content:space-between;
+ padding:0 15px;z-index:6;pointer-events:none;
+}
+.controlGroup{display:flex;gap:9px;pointer-events:auto}
+.controlGroup button{
+ width:58px;height:54px;font-size:21px;
+ background:#06233ddd;
+}
+#footer{
+ position:fixed;bottom:3px;left:0;right:0;
+ text-align:center;font-size:10px;
+ color:#5a9eaf;letter-spacing:3px;
+ pointer-events:none;
+}
+#startScreen{
+ position:fixed;inset:0;display:flex;
+ flex-direction:column;align-items:center;
+ justify-content:center;text-align:center;
+ background:radial-gradient(circle,#102c50,#02030b 70%);
+ z-index:10;padding:20px;
+}
+#startScreen h1{
+ color:#00eaff;text-shadow:0 0 20px #00dfff;
+ font-size:clamp(28px,6vw,55px);
+}
+#startScreen p{color:#c4eaff;max-width:520px;line-height:1.6}
+#startButton{font-size:19px;padding:15px 35px;margin-top:15px}
+.hidden{display:none!important}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="top">
+ <div class="panel">
+  SCORE: <span id="score">0</span><br>
+  LEVEL: <span id="level">1</span>
+ </div>
+ <div class="panel">
+  ENEMIES: <span id="enemyCount">0</span><br>
+  LIVES: ∞
+ </div>
+ <div class="controlGroup">
+  <button id="autoButton">🤖 JARVIS: OFF</button>
+  <button id="voiceButton">🔊 VOICE ON</button>
+  <button id="pauseButton">Ⅱ</button>
+ </div>
+</div>
+
+<div id="commentary">JARVIS SYSTEM: Waiting for your command, Sir.</div>
+
+<div id="controls">
+ <div class="controlGroup">
+  <button id="left">◀</button>
+  <button id="right">▶</button>
+ </div>
+ <div class="controlGroup">
+  <button id="shoot">🚀</button>
+  <button id="up">▲</button>
+  <button id="down">▼</button>
+ </div>
+</div>
+
+<div id="footer">MADE BY PIOUS & JARVIS</div>
+
+<div id="startScreen">
+ <h1>PIOUS & JARVIS</h1>
+ <h2>ULTIMATE SPACE SHOOTER</h2>
+ <p>
+  Sir, your spaceship is ready!<br>
+  Fight enemies, collect power-ups and enjoy Jarvis commentary.<br>
+  New boosts: BIG ship, FAST movement, MEGA shots and MAGNET pickup.<br>
+  Activate Jarvis Control to let autopilot play.
+ </p>
+ <button id="startButton">🚀 START MISSION</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+
+let W,H;
+
+function resize(){
+ W=canvas.width=innerWidth*devicePixelRatio;
+ H=canvas.height=innerHeight*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=innerWidth;
+ H=innerHeight;
+}
+addEventListener("resize",resize);
+resize();
+
+let running=false,paused=false,autoMode=false;
+let commentaryOn=true;
+let score=0,level=1,frame=0;
+let lastCommentary="";
+
+let player,bullets=[],enemyBullets=[],enemies=[];
+let powerups=[],particles=[],stars=[];
+
+let keys={
+ left:false,right:false,up:false,down:false,shoot:false
+};
+
+let fireCooldown=0,spawnCooldown=0;
+
+let rapidFire=0,shield=0,spread=0;
+let giant=0,turbo=0,mega=0,magnet=0;
+
+function resetGame(){
+ score=0;
+ level=1;
+ frame=0;
+
+ bullets=[];
+ enemyBullets=[];
+ enemies=[];
+ powerups=[];
+ particles=[];
+
+ rapidFire=0;
+ shield=0;
+ spread=0;
+ giant=0;
+ turbo=0;
+ mega=0;
+ magnet=0;
+
+ player={
+  x:W/2,y:H-105,w:32,h:40,speed:6
+ };
+
+ stars=Array.from({length:130},()=>({
+  x:Math.random()*W,
+  y:Math.random()*H,
+  s:Math.random()*2+0.5,
+  v:Math.random()*2+0.5
+ }));
+
+ updateHUD();
+}
+
+function updateHUD(){
+ $("score").textContent=score;
+ $("level").textContent=level;
+ $("enemyCount").textContent=enemies.length;
+}
+
+function speak(line){
+ $("commentary").textContent="JARVIS: "+line;
+
+ if(!commentaryOn || !("speechSynthesis" in window))return;
+ if(speechSynthesis.speaking)return;
+
+ const msg=new SpeechSynthesisUtterance(line);
+ msg.rate=1.04;
+ msg.pitch=0.9;
+ msg.volume=0.9;
+
+ speechSynthesis.speak(msg);
+}
+
+const jokes=[
+ "Sir, that enemy just had a very bad day!",
+ "Wow! Another one goes boom! Beautiful fireworks!",
+ "Sir, your aim is getting suspiciously good.",
+ "I would clap, Sir, but I do not have hands.",
+ "Enemy defeated! Someone should tell its space insurance company.",
+ "That was a close call. My circuits almost filed a complaint.",
+ "Sir, I have a joke about space. But it needs more room.",
+ "Excellent move! I definitely calculated that. Probably.",
+ "The enemy came to fight and left as a cloud of pixels.",
+ "Sir, the universe is huge, but your score is getting bigger.",
+ "I am starting to think these enemies are afraid of us.",
+ "Boom! That is what I call a dramatic exit!",
+ "Sir, please do not ask me to pay for spaceship repairs.",
+ "Teamwork makes the dream work. And lasers make it louder!",
+ "I am the autopilot. You are the boss. This arrangement is excellent."
+];
+
+// ORIGINAL JARVIS MINI-SONGS
+const miniSongs=[
+ "Mission beat, engines bright, Pious and Jarvis own the night! Pew pew, zoom zoom, clear the way, we're making space history today!",
+ "La la lasers, stars so wide, Jarvis is your co-pilot guide! Enemies go pop-pop-pop, our space adventure doesn't stop!",
+ "Pious has the plan, Jarvis has the scan, together we're the coolest space-game team in the land!"
+];
+
+const bondStories=[
+ "A little introduction, Sir. You're Pious, the creator of this Pious and Jarvis game. You bring the ideas, and I help turn them into code. That's proper teamwork.",
+ "Our mission briefing is simple: Pious is the captain, Jarvis is the witty onboard assistant, and these space invaders have picked the wrong game.",
+ "Sir, remember: this game is a project we built together. You bring the imagination and decisions; I help with the code, commentary and autopilot logic.",
+ "I may be the onboard AI, but you're the one steering the big idea, Pious. Now let's give these enemies a very memorable welcome.",
+ "My official job description: assistant, navigator, commentator, joke machine and occasional reminder that the captain should collect the power-ups.",
+ "Sir, I don't know everything about you, but I do know this: you're building a game called Pious and Jarvis, and you're making it your own."
+];
+
+const playfulRoasts=[
+ "Sir, that enemy dodged your shot. I would call it clever, but let's not encourage it.",
+ "Your spaceship is flying beautifully. The enemy's flying career, however, is over.",
+ "I ran a diagnostic. The enemies have a serious shortage of good decisions.",
+ "Sir, your score is rising faster than my imaginary electricity bill.",
+ "That was so dramatic, even the background stars paused to watch.",
+ "I would tell the enemy to surrender, but I think it has already left the chat.",
+ "Captain, your aim is looking sharp. Please try not to become too famous; paperwork is dreadful.",
+ "Breaking news: local spaceship causes a spectacular shortage of enemy spaceships."
+];
+
+function singRandom(){
+ speak(miniSongs[Math.floor(Math.random()*miniSongs.length)]);
+}
+
+function tellBondStory(){
+ speak(bondStories[Math.floor(Math.random()*bondStories.length)]);
+}
+
+function tellJoke(){
+ speak(playfulRoasts[Math.floor(Math.random()*playfulRoasts.length)]);
+}
+
+// J = joke, M = mini-song, B = team story
+addEventListener("keydown",e=>{
+ if(e.repeat || !running || paused)return;
+
+ const k=e.key.toLowerCase();
+
+ if(k==="j")tellJoke();
+ if(k==="m")singRandom();
+ if(k==="b")tellBondStory();
+});
+
+const events={
+ start:[
+  "Mission started, Sir. Let's make some space history!",
+  "Engines online. Jarvis is ready. Let's go!",
+  "Welcome aboard, Sir. Try not to make the spaceship jealous."
+ ],
+ kill:[
+  "BOOM! Target eliminated!",
+  "Enemy exploded! That was a spectacular show!",
+  "Pop! Another enemy is out of the game!",
+  "Direct hit, Sir! That was brilliant!",
+  "Target destroyed. The stars are applauding."
+ ],
+ power:[
+  "Power-up collected! Now we are getting serious!",
+  "Nice pickup, Sir. Extra power is always welcome.",
+  "Power boost activated. The enemies should be worried!"
+ ],
+ close:[
+  "Whoa! That was close, Sir!",
+  "Careful! That enemy nearly surprised us.",
+  "Quick move! Excellent flying!"
+ ],
+ level:[
+  "New level unlocked! The challenge is getting bigger.",
+  "Level up, Sir! Our adventure continues.",
+  "Congratulations! The next level is waiting."
+ ],
+ auto:[
+  "Jarvis Control activated. Autopilot is taking over!",
+  "Autopilot online. Relax, Sir. I have the controls.",
+  "You may supervise, Sir. I shall do the flying."
+ ],
+ manual:[
+  "Manual control restored. You're back in command, Sir.",
+  "Autopilot disabled. The captain is back!"
+ ]
+};
+
+function sayRandom(type){
+ const arr=events[type]||jokes;
+ speak(arr[Math.floor(Math.random()*arr.length)]);
+}
+
+function randomComment(){
+ const allLines=jokes.concat(playfulRoasts);
+ let line;
+
+ do{
+  line=allLines[Math.floor(Math.random()*allLines.length)];
+ }while(line===lastCommentary);
+
+ lastCommentary=line;
+ speak(line);
+}
+
+function drawBackground(){
+ ctx.fillStyle="#02030b";
+ ctx.fillRect(0,0,W,H);
+
+ const g=ctx.createRadialGradient(
+  W*.5,H*.45,10,W*.5,H*.45,W*.8
+ );
+
+ g.addColorStop(0,"#10234b");
+ g.addColorStop(1,"#02030b");
+
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,W,H);
+
+ for(let s of stars){
+  s.y+=s.v;
+
+  if(s.y>H){
+   s.y=0;
+   s.x=Math.random()*W;
+  }
+
+  ctx.fillStyle=`rgba(150,230,255,${.3+s.s/4})`;
+  ctx.fillRect(s.x,s.y,s.s,s.s*2);
+ }
+}
+
+function drawShip(x,y){
+ ctx.save();
+ ctx.translate(x,y);
+
+ ctx.scale(
+  giant>0?1.65:1,
+  giant>0?1.65:1
+ );
+
+ ctx.shadowBlur=20;
+ ctx.shadowColor="#00eaff";
+ ctx.fillStyle="#00cfff";
+
+ ctx.beginPath();
+ ctx.moveTo(0,-23);
+ ctx.lineTo(19,19);
+ ctx.lineTo(0,11);
+ ctx.lineTo(-19,19);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.fillStyle="#eaffff";
+
+ ctx.beginPath();
+ ctx.moveTo(0,-14);
+ ctx.lineTo(6,7);
+ ctx.lineTo(-6,7);
+ ctx.fill();
+
+ ctx.fillStyle="#ff9d26";
+ ctx.shadowColor="#ff7b00";
+
+ ctx.beginPath();
+ ctx.moveTo(-7,17);
+ ctx.lineTo(0,32+Math.random()*9);
+ ctx.lineTo(7,17);
+ ctx.fill();
+
+ ctx.restore();
+}
+
+function drawEnemy(e){
+ ctx.save();
+ ctx.translate(e.x,e.y);
+
+ ctx.shadowBlur=18;
+ ctx.shadowColor="#ff365e";
+ ctx.fillStyle="#b92353";
+
+ ctx.beginPath();
+ ctx.moveTo(-17,-12);
+ ctx.lineTo(0,-20);
+ ctx.lineTo(17,-12);
+ ctx.lineTo(21,8);
+ ctx.lineTo(0,17);
+ ctx.lineTo(-21,8);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.fillStyle="#fff";
+ ctx.fillRect(-9,-5,5,5);
+ ctx.fillRect(5,-5,5,5);
+
+ ctx.restore();
+
+ ctx.fillStyle="#461126";
+ ctx.fillRect(e.x-19,e.y-27,38,4);
+
+ ctx.fillStyle="#ff386b";
+ ctx.fillRect(
+  e.x-19,e.y-27,38*(e.hp/e.maxHp),4
+ );
+}
+
+function makeExplosion(x,y,color="#ff9b36"){
+ for(let i=0;i<17;i++){
+  const a=Math.random()*Math.PI*2;
+  const speed=Math.random()*4+1;
+
+  particles.push({
+   x,y,
+   vx:Math.cos(a)*speed,
+   vy:Math.sin(a)*speed,
+   life:30+Math.random()*20,
+   color
+  });
+ }
+}
+
+function updateParticles(){
+ for(let i=particles.length-1;i>=0;i--){
+  const p=particles[i];
+
+  p.x+=p.vx;
+  p.y+=p.vy;
+  p.life--;
+
+  ctx.globalAlpha=Math.max(0,p.life/45);
+  ctx.fillStyle=p.color;
+
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,3,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.globalAlpha=1;
+
+  if(p.life<=0)particles.splice(i,1);
+ }
+}
+
+function spawnEnemy(){
+ const type=Math.random();
+ const hp=type>.8?4:2;
+
+ enemies.push({
+  x:30+Math.random()*(W-60),
+  y:-35,
+  hp,
+  maxHp:hp,
+  speed:1+Math.random()*1.2+level*.12,
+  fire:Math.random()*120+70
+ });
+}
+
+function shoot(){
+ if(fireCooldown>0)return;
+
+ fireCooldown=rapidFire>0?4:13;
+
+ const offsets=spread>0?
+ [-20,-10,0,10,20]:[0];
+
+ for(const off of offsets){
+  bullets.push({
+   x:player.x+off,
+   y:player.y-23,
+   v:turbo>0?14:9,
+   damage:mega>0?3:1,
+   size:mega>0?7:4
+  });
+ }
+}
+
+// POWER-UP SYSTEM
+
+function spawnPowerup(x,y){
+ if(Math.random()>.52)return;
+
+ const types=[
+  "rapid","shield","spread",
+  "giant","turbo","mega","magnet"
+ ];
+
+ powerups.push({
+  x,y,
+  type:types[Math.floor(Math.random()*types.length)],
+  v:2.35,
+  spin:0
+ });
+}
+
+function collectPower(type){
+ if(type==="rapid")rapidFire=900;
+ if(type==="shield")shield=900;
+ if(type==="spread")spread=900;
+
+ if(type==="giant")giant=720;
+ if(type==="turbo")turbo=720;
+ if(type==="mega")mega=720;
+ if(type==="magnet")magnet=900;
+
+ sayRandom("power");
+}
+
+// PLAYER MOVEMENT
+
+function updatePlayer(){
+
+ if(autoMode){
+
+  // Jarvis autopilot
+  let target=enemies.reduce((best,e)=>{
+   if(!best)return e;
+
+   return Math.abs(e.x-player.x)<
+          Math.abs(best.x-player.x)?e:best;
+  },null);
+
+  let desired=target?target.x:W/2;
+
+  for(const b of enemyBullets){
+   if(
+    Math.abs(b.x-player.x)<65 &&
+    b.y>player.y-180 &&
+    b.y<player.y+20
+   ){
+    desired+=b.x>player.x?-100:100;
+   }
+  }
+
+  for(const p of powerups){
+   if(Math.abs(p.x-player.x)<240){
+    desired=p.x;
+   }
+  }
+
+  player.x+=(
+   Math.max(25,Math.min(W-25,desired))-player.x
+  )*.065;
+
+  if(frame%7===0)shoot();
+
+ }else{
+
+  const moveSpeed=player.speed+(turbo>0?3.5:0);
+
+  if(keys.left)player.x-=moveSpeed;
+  if(keys.right)player.x+=moveSpeed;
+  if(keys.up)player.y-=moveSpeed;
+  if(keys.down)player.y+=moveSpeed;
+
+  if(keys.shoot)shoot();
+ }
+
+ // MAGNET
+ if(magnet>0){
+  for(const p of powerups){
+   const dx=player.x-p.x;
+   const dy=player.y-p.y;
+
+   if(Math.hypot(dx,dy)<190){
+    p.x+=dx*.055;
+    p.y+=dy*.055;
+   }
+  }
+ }
+
+ const edge=giant>0?34:25;
+
+ player.x=Math.max(edge,Math.min(W-edge,player.x));
+ player.y=Math.max(
+  H*.45,
+  Math.min(H-(giant>0?52:40),player.y)
+ );
+
+ if(fireCooldown>0)fireCooldown--;
+
+ if(rapidFire>0)rapidFire--;
+ if(shield>0)shield--;
+ if(spread>0)spread--;
+
+ if(giant>0)giant--;
+ if(turbo>0)turbo--;
+ if(mega>0)mega--;
+ if(magnet>0)magnet--;
+}
+
+// BULLETS
+
+function updateBullets(){
+ for(let i=bullets.length-1;i>=0;i--){
+  const b=bullets[i];
+
+  b.y-=b.v;
+
+  ctx.fillStyle=(b.damage||1)>1?
+   "#ffec55":"#4dfcff";
+
+  ctx.shadowBlur=(b.damage||1)>1?20:12;
+
+  ctx.shadowColor=(b.damage||1)>1?
+   "#ffb000":"#00eaff";
+
+  const bw=b.size||4;
+
+  ctx.fillRect(
+   b.x-bw/2,
+   b.y,
+   bw,
+   (b.damage||1)>1?20:13
+  );
+
+  ctx.shadowBlur=0;
+
+  if(b.y<0)bullets.splice(i,1);
+ }
+}
+
+// ENEMIES
+
+function updateEnemies(){
+ for(let i=enemies.length-1;i>=0;i--){
+  const e=enemies[i];
+
+  e.y+=e.speed;
+  e.fire--;
+
+  if(e.fire<=0){
+   enemyBullets.push({
+    x:e.x,
+    y:e.y+15,
+    v:3+level*.1
+   });
+
+   e.fire=100+Math.random()*70;
+  }
+
+  drawEnemy(e);
+
+  if(e.y>H+30){
+   enemies.splice(i,1);
+   continue;
+  }
+
+  for(let j=bullets.length-1;j>=0;j--){
+   const b=bullets[j];
+
+   if(
+    Math.abs(b.x-e.x)<21 &&
+    Math.abs(b.y-e.y)<22
+   ){
+    e.hp-=(b.damage||1);
+    bullets.splice(j,1);
+
+    makeExplosion(b.x,b.y,"#5cfaff");
+
+    if(e.hp<=0){
+     makeExplosion(e.x,e.y);
+     spawnPowerup(e.x,e.y);
+
+     enemies.splice(i,1);
+     score+=10;
+
+     if(score%100===0){
+      level++;
+      sayRandom("level");
+     }else if(Math.random()<.35){
+      sayRandom("kill");
+     }
+
+     break;
+    }
+   }
+  }
+ }
+}
+
+// ENEMY BULLETS
+
+function updateEnemyBullets(){
+ for(let i=enemyBullets.length-1;i>=0;i--){
+  const b=enemyBullets[i];
+
+  b.y+=b.v;
+
+  ctx.fillStyle="#ff4d76";
+  ctx.shadowBlur=12;
+  ctx.shadowColor="#ff315e";
+
+  ctx.beginPath();
+  ctx.arc(b.x,b.y,5,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.shadowBlur=0;
+
+  if(b.y>H){
+   enemyBullets.splice(i,1);
+   continue;
+  }
+
+  if(
+   Math.abs(b.x-player.x)<23 &&
+   Math.abs(b.y-player.y)<25
+  ){
+   enemyBullets.splice(i,1);
+
+   makeExplosion(player.x,player.y,"#00dfff");
+
+   if(!autoMode && Math.random()<.25){
+    sayRandom("close");
+   }
+
+   // UNLIMITED LIVES
+  }
+ }
+}
+
+// POWER-UP DISPLAY
+
+function updatePowerups(){
+
+ const styles={
+  rapid:["#ffdf40","R"],
+  shield:["#50ffad","S"],
+  spread:["#d98cff","3"],
+  giant:["#ff8c42","BIG"],
+  turbo:["#43d9ff","FAST"],
+  mega:["#fff06a","MEGA"],
+  magnet:["#ff70d8","MAG"]
+ };
+
+ for(let i=powerups.length-1;i>=0;i--){
+
+  const p=powerups[i];
+
+  p.y+=p.v;
+  p.spin=(p.spin||0)+.08;
+
+  const st=styles[p.type]||styles.rapid;
+
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  ctx.rotate(Math.sin(p.spin)*.18);
+
+  ctx.fillStyle=st[0];
+  ctx.shadowBlur=20;
+  ctx.shadowColor=st[0];
+
+  ctx.beginPath();
+  ctx.arc(0,0,13,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.shadowBlur=0;
+  ctx.strokeStyle="#fff";
+  ctx.lineWidth=2;
+
+  ctx.beginPath();
+  ctx.arc(0,0,16,0,Math.PI*2);
+  ctx.stroke();
+
+  ctx.fillStyle="#06101b";
+  ctx.font="bold 8px Arial";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText(st[1],0,1);
+
+  ctx.restore();
+
+  const range=giant>0?39:29;
+
+  if(
+   Math.abs(p.x-player.x)<range &&
+   Math.abs(p.y-player.y)<range
+  ){
+   collectPower(p.type);
+   powerups.splice(i,1);
+  }else if(p.y>H){
+   powerups.splice(i,1);
+  }
+ }
+}
+
+// SHIELD AND TURBO EFFECTS
+
+function drawShield(){
+
+ if(shield>0){
+  ctx.strokeStyle="#55ffad";
+  ctx.lineWidth=3;
+  ctx.shadowBlur=18;
+  ctx.shadowColor="#55ffad";
+
+  ctx.beginPath();
+  ctx.arc(
+   player.x,player.y,
+   giant>0?49:34,
+   0,Math.PI*2
+  );
+  ctx.stroke();
+
+  ctx.shadowBlur=0;
+ }
+
+ if(turbo>0){
+  ctx.strokeStyle="#43d9ff";
+  ctx.lineWidth=3;
+  ctx.globalAlpha=.7;
+
+  ctx.beginPath();
+
+  ctx.moveTo(player.x-8,player.y+22);
+  ctx.lineTo(player.x-8,player.y+43+Math.random()*10);
+
+  ctx.moveTo(player.x+8,player.y+22);
+  ctx.lineTo(player.x+8,player.y+43+Math.random()*10);
+
+  ctx.stroke();
+  ctx.globalAlpha=1;
+ }
+}
+
+// MAIN GAME LOOP
+
+function gameLoop(){
+
+ if(!running||paused)return;
+
+ frame++;
+
+ drawBackground();
+
+ spawnCooldown--;
+
+ if(spawnCooldown<=0){
+  spawnEnemy();
+  spawnCooldown=Math.max(22,75-level*4);
+ }
+
+ updatePlayer();
+ updateBullets();
+ updateEnemies();
+ updateEnemyBullets();
+ updatePowerups();
+ updateParticles();
+
+ drawShip(player.x,player.y);
+ drawShield();
+
+ $("enemyCount").textContent=enemies.length;
+ $("score").textContent=score;
+ $("level").textContent=level;
+
+ requestAnimationFrame(gameLoop);
+}
+
+// START GAME
+
+function startGame(){
+
+ $("startScreen").classList.add("hidden");
+
+ resetGame();
+
+ running=true;
+ paused=false;
+
+ sayRandom("start");
+ gameLoop();
+}
+
+// JARVIS AUTOPILOT
+
+function setAuto(value){
+
+ autoMode=value;
+
+ $("autoButton").textContent=autoMode?
+  "🤖 JARVIS: ON":"🤖 JARVIS: OFF";
+
+ $("autoButton").style.background=autoMode?
+  "linear-gradient(90deg,#00a85a,#00eaff)":
+  "linear-gradient(90deg,#6c22ff,#00bfff)";
+
+ sayRandom(autoMode?"auto":"manual");
+}
+
+$("autoButton").onclick=()=>setAuto(!autoMode);
+
+// VOICE BUTTON
+
+$("voiceButton").onclick=()=>{
+
+ commentaryOn=!commentaryOn;
+
+ $("voiceButton").textContent=commentaryOn?
+  "🔊 VOICE ON":"🔇 VOICE OFF";
+
+ if(!commentaryOn && "speechSynthesis" in window){
+  speechSynthesis.cancel();
+ }else{
+  speak("Voice commentary is back online, Sir.");
+ }
+};
+
+// PAUSE
+
+function togglePause(){
+
+ if(!running)return;
+
+ paused=!paused;
+
+ $("pauseButton").textContent=paused?"▶":"Ⅱ";
+
+ if(!paused){
+  gameLoop();
+ }else{
+  speak("Game paused, Sir. Even spaceships need a break.");
+ }
+}
+
+$("pauseButton").onclick=togglePause;
+
+$("startButton").onclick=()=>{
+
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+ }
+
+ startGame();
+};
+
+// KEYBOARD CONTROLS
+
+addEventListener("keydown",e=>{
+
+ if(e.key.toLowerCase()==="p"){
+  e.preventDefault();
+
+  if(!e.repeat)togglePause();
+
+  return;
+ }
+
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")
+  keys.left=true;
+
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")
+  keys.right=true;
+
+ if(e.key==="ArrowUp"||e.key.toLowerCase()==="w")
+  keys.up=true;
+
+ if(e.key==="ArrowDown"||e.key.toLowerCase()==="s")
+  keys.down=true;
+
+ if(e.key===" ")
+  keys.shoot=true;
+});
+
+addEventListener("keyup",e=>{
+
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")
+  keys.left=false;
+
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")
+  keys.right=false;
+
+ if(e.key==="ArrowUp"||e.key.toLowerCase()==="w")
+  keys.up=false;
+
+ if(e.key==="ArrowDown"||e.key.toLowerCase()==="s")
+  keys.down=false;
+
+ if(e.key===" ")
+  keys.shoot=false;
+});
+
+// MOBILE TOUCH CONTROLS
+
+function holdButton(id,key){
+
+ const el=$(id);
+
+ const down=e=>{
+  e.preventDefault();
+  keys[key]=true;
+ };
+
+ const up=e=>{
+  e.preventDefault();
+  keys[key]=false;
+ };
+
+ el.addEventListener("pointerdown",down);
+ el.addEventListener("pointerup",up);
+ el.addEventListener("pointerleave",up);
+ el.addEventListener("pointercancel",up);
+}
+
+holdButton("left","left");
+holdButton("right","right");
+holdButton("up","up");
+holdButton("down","down");
+holdButton("shoot","shoot");
+
+// JARVIS COMMENTARY
+
+setInterval(()=>{
+
+ if(!running||paused||!commentaryOn)return;
+
+ const roll=Math.random();
+
+ if(roll<.38)randomComment();
+ else if(roll<.53)tellJoke();
+ else if(roll<.65)tellBondStory();
+ else if(roll<.76)singRandom();
+ else if(autoMode){
+  speak("Autopilot is active, Sir. I am handling the flying. You handle the applause.");
+ }
+
+},15000);
+
+// INITIAL SCREEN
+
+drawBackground();
+
+</script>
+</body>
+</html>
